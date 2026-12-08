@@ -1605,12 +1605,12 @@ function loadLegacyInflectionIndex() {
 }
 
 const INFL_CASE_ORDER = ['nom', 'acc', 'instr', 'dat', 'abl', 'gen', 'loc', 'voc'];
-const INFL_CASE_LABELS = { nom: 'පඨමා', acc: 'දුතියා', instr: 'තතියා', dat: 'චතුත්ථී', abl: 'පඤ්චමී', gen: 'ෂෂ්ඨී', loc: 'සප්තමී', voc: 'ආලපන' };
+const INFL_CASE_LABELS = { nom: 'පඨමා', acc: 'දුතියා', instr: 'තතියා', dat: 'චතුත්ථී', abl: 'පඤ්චමී', gen: 'ඡට්ඨී', loc: 'සත්තමී', voc: 'ආලපන' };
 const INFL_GENDER_ORDER = ['masc', 'fem', 'nt'];
 const INFL_GENDER_LABELS = { masc: 'පුල්ලිංග', fem: 'ඉත්ථීලිංග', nt: 'නපුංසකලිංග' };
 const INFL_NUMBER_LABELS = { sg: 'ඒක වචන', pl: 'බහු වචන' };
 const INFL_TENSE_ORDER = ['pr', 'imp', 'opt', 'perf', 'imperf', 'aor', 'fut', 'cond'];
-const INFL_TENSE_LABELS = { pr: 'වර්තමානා', imp: 'පඤ්චමී', opt: 'සත්තමී', perf: 'පරොක්ඛා', imperf: 'හියත්තනී', aor: 'අජ්ජතනී', fut: 'භවිස්සන්ති', cond: 'කාලාතිපත්ති' };
+const INFL_TENSE_LABELS = { pr: 'වත්තමානා', imp: 'පඤ්චමී', opt: 'සත්තමී', perf: 'පරොක්ඛා', imperf: 'හියත්තනී', aor: 'අජ්ජතනී', fut: 'භවිස්සන්තී', cond: 'කාලාතිපත්ති' };
 const INFL_PERSON_ORDER = ['1st', '2nd', '3rd'];
 const INFL_PERSON_LABELS = { '1st': 'උත්තම පුරුෂ', '2nd': 'මධ්‍යම පුරුෂ', '3rd': 'ප්‍රථම පුරුෂ' };
 const INFL_PRON_PERSON_ORDER = ['1st', '2nd', 'dual'];
@@ -1674,7 +1674,7 @@ function getPaliHeadwordSet(dict) {
     return set;
 }
 
-// එක් මූල වචනයකට අදාළ පේළි -> "චතුත්ථී හා ෂෂ්ඨී විභක්ති ඒක වචන" වැනි විස්තරයක්
+// එක් මූල වචනයකට අදාළ පේළි -> "චතුත්ථී හා ඡට්ඨී විභක්ති ඒක වචන" වැනි විස්තරයක්
 function describeInflectionRows(headword, rows) {
     const nomGroups = new Map();
     const verbDescs = [];
