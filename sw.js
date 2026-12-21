@@ -15,7 +15,7 @@
 const APP_VERSION = '4.72';
 
 const DATA_FILES = {
-  'dictionary.zip': '46c9fff278',
+  'dictionary.zip': '1479412f30',
   'sinhala_english.zip': 'db0c04d15b',
   'inflections.zip': '3866d0b941'
 };
