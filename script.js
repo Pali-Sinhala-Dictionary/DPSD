@@ -1482,10 +1482,22 @@ async function buildLazyInflectionIndex(text) {
 const ZWJ_RE = /\u200d/g;
 function stripZwj(w) { return String(w || '').normalize('NFC').replace(ZWJ_RE, ''); }
 
+// ශබ්දකෝෂයේ වෙනම ශීර්ෂ ලෙස ඇති රූප -> දත්තවල මූල වචනය
+const INFL_HEAD_ALIASES = {
+    'අයං': 'ඉම', 'ඉදං': 'ඉම', 'ඉමං': 'ඉම', 'සො': 'ත', 'සා': 'ත', 'තං': 'ත',
+    'එසො': 'එත', 'එසා': 'එත', 'එතං': 'එත', 'අම්හ': 'අහං', 'මං': 'අහං', 'තුවං': 'ත්වං', 'රාජා': 'රාජ',
+    'යො': 'ය', 'යා': 'ය', 'යං': 'ය', 'කො': 'ක', 'කා': 'ක', 'කං': 'ක', 'කිං': 'ක', 'අසු': 'අමු', 'අදුං': 'අමු',
+};
+// මනොගණය — පුල්ලිංග හා නපුංසකලිංග දෙකෙහිම වර නැගෙන පද
+const MANO_STEMS = new Set(['මන', 'තම', 'තප', 'තෙජ', 'උර', 'සිර', 'රජ', 'පය', 'චෙත', 'වය', 'අය']);
+
 // ශබ්දකෝෂ ශීර්ෂය -> වර නැගීම් දත්තවල සෙවිය හැකි මූල වචන (අනුපිළිවෙළට)
 function inflectionKeyCandidates(word) {
     const w = stripZwj(word).trim();
     const out = [w];
+    if (INFL_HEAD_ALIASES[w]) out.push(INFL_HEAD_ALIASES[w]);
+    if (MANO_STEMS.has(w)) out.push(w + '\u0dc3\u0dca');            // තප -> තපස්
+    else if (/\u0ddc$/.test(w) && MANO_STEMS.has(w.slice(0, -1))) out.push(w.slice(0, -1) + '\u0dc3\u0dca');  // මනො -> මනස්
     if (/\u0dd4$/.test(w)) {                         // ...උ  (සත්ථු, ගුණවන්තු)
         const base = w.slice(0, -1);
         out.push(base + '\u0dca');                   // ගුණවන්තු -> ගුණවන්ත්
@@ -1527,7 +1539,7 @@ function lazyInflectionLookup(state, headword) {
             const key = cols.slice(0, 5).join(',');
             if (seen.has(key)) continue;
             seen.add(key);
-            out.push({ inflected: cols[0], pos: cols[1], category: cols[2], subcase: cols[3], number: cols[4] });
+            out.push({ inflected: cols[0], pos: cols[1], category: cols[2], subcase: cols[3], number: cols[4], headword: cands[i] });
         }
     }
     return out;
@@ -1681,6 +1693,10 @@ function describeInflectionRows(headword, rows) {
     const otherDescs = [];
     const seenVerb = new Set();
     const seenOther = new Set();
+
+    // වගුවේ නොපෙන්වන තතියා "බුද්ධා" මෙහිද සඳහන් නොකරයි (වෙනත් විභක්තියක් ඇති විට)
+    const shownRows = rows.filter(r => !isHiddenAaRow(r));
+    if (shownRows.length) rows = shownRows;
 
     rows.forEach(r => {
         if (INFL_CASE_ORDER.indexOf(r.subcase) !== -1) {
@@ -2023,47 +2039,47 @@ const DECLENSION_SUFFIXES = {
         acc: { sg: ['ං'], pl: ['ෙ'] },
         instr: { sg: ['ෙන'], pl: ['ෙභි', 'ෙහි'] },
         dat: { sg: ['ස්ස', 'ාය'], pl: ['ානං'] },
-        abl: { sg: ['තො', 'ම්හා', 'ස්මා'], pl: ['ෙභි', 'ෙහි'] },
+        abl: { sg: ['ා', 'ම්හා', 'ස්මා'], pl: ['ෙභි', 'ෙහි'] },
         gen: { sg: ['ස්ස'], pl: ['ානං'] },
         loc: { sg: ['ම්හි', 'ස්මිං', 'ෙ'], pl: ['ෙසු'] },
         voc: { sg: ['', 'ා'], pl: ['ා'] },
     },
     a_nt: {
-        nom: { sg: ['ං', 'ො'], pl: ['ානි', 'ා'] },
-        acc: { sg: ['ං'], pl: ['ානි', 'ෙ'] },
+        nom: { sg: ['ං'], pl: ['ා', 'ානි'] },
+        acc: { sg: ['ං'], pl: ['ෙ', 'ානි'] },
         instr: { sg: ['ෙන'], pl: ['ෙභි', 'ෙහි'] },
         dat: { sg: ['ස්ස', 'ාය'], pl: ['ානං'] },
-        abl: { sg: ['තො', 'ම්හා', 'ස්මා'], pl: ['ෙභි', 'ෙහි'] },
+        abl: { sg: ['ා', 'ම්හා', 'ස්මා'], pl: ['ෙභි', 'ෙහි'] },
         gen: { sg: ['ස්ස'], pl: ['ානං'] },
         loc: { sg: ['ම්හි', 'ස්මිං', 'ෙ'], pl: ['ෙසු'] },
-        voc: { sg: [''], pl: ['ානි', 'ා'] },
+        voc: { sg: ['', 'ා'], pl: ['ානි', 'ා'] },
     },
     aa_fem: {
         nom: { sg: ['ා'], pl: ['ායො', 'ා'] },
         acc: { sg: ['ං'], pl: ['ායො', 'ා'] },
-        instr: { sg: ['ාය'], pl: ['ාහි', 'ාභි'] },
+        instr: { sg: ['ාය'], pl: ['ාභි', 'ාහි'] },
         dat: { sg: ['ාය'], pl: ['ානං'] },
-        abl: { sg: ['ාය'], pl: ['ාහි', 'ාභි'] },
-        gen: { sg: ['ාය'], pl: ['ාන', 'ානං'] },
+        abl: { sg: ['ාය'], pl: ['ාභි', 'ාහි'] },
+        gen: { sg: ['ාය'], pl: ['ානං'] },
         loc: { sg: ['ාය', 'ායං'], pl: ['ාසු'] },
         voc: { sg: ['ෙ', 'ා'], pl: ['ායො', 'ා'] },
     },
     u_masc: {
         nom: { sg: ['ු'], pl: ['වො', 'ූ'] },
-        acc: { sg: ['ුනං', 'ුං'], pl: ['වො', 'ූ'] },
-        instr: { sg: ['ුනා'], pl: ['ුභි', 'ුහි', 'ූහි'] },
-        dat: { sg: ['ුනො', 'ුස්ස'], pl: ['ුනං', 'ූනං'] },
-        abl: { sg: ['ුතො', 'ුනා', 'ුම්හා', 'ුස්මා'], pl: ['ුභි', 'ුහි'] },
-        gen: { sg: ['ුනො', 'ුස්ස'], pl: ['ුනං', 'ූනං'] },
-        loc: { sg: ['ුම්හි', 'ුස්මිං'], pl: ['ුසු', 'ූසු'] },
+        acc: { sg: ['ුං'], pl: ['වො', 'ූ'] },
+        instr: { sg: ['ුනා'], pl: ['ූභි', 'ූහි'] },
+        dat: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
+        abl: { sg: ['ුනා', 'ුම්හා', 'ුස්මා'], pl: ['ූභි', 'ූහි'] },
+        gen: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
+        loc: { sg: ['ුම්හි', 'ුස්මිං'], pl: ['ූසු'] },
         voc: { sg: ['ු'], pl: ['වෙ', 'වො', 'ූ'] },
     },
     ii_fem: {
         nom: { sg: ['ී'], pl: ['ී', 'ියො'] },
         acc: { sg: ['ිං'], pl: ['ී', 'ියො'] },
-        instr: { sg: ['ියා'], pl: ['ීහි'] },
+        instr: { sg: ['ියා'], pl: ['ීභි', 'ීහි'] },
         dat: { sg: ['ියා'], pl: ['ීනං'] },
-        abl: { sg: ['ියා'], pl: ['ීහි'] },
+        abl: { sg: ['ියා'], pl: ['ීභි', 'ීහි'] },
         gen: { sg: ['ියා'], pl: ['ීනං'] },
         loc: { sg: ['ියා', 'ියං'], pl: ['ීසු'] },
         voc: { sg: ['ි'], pl: ['ී', 'ියො'] },
@@ -2071,29 +2087,29 @@ const DECLENSION_SUFFIXES = {
     i_masc: {
         nom: { sg: ['ි'], pl: ['යො', 'ී'] },
         acc: { sg: ['ිං'], pl: ['යො', 'ී'] },
-        instr: { sg: ['ිනා'], pl: ['ිභි', 'ීභි', 'ීහි'] },
-        dat: { sg: ['ිනො', 'ිස්ස'], pl: ['ිනං', 'ීනං'] },
-        abl: { sg: ['ිනා', 'ිස්මා', 'ිම්හා', 'ිතො'], pl: ['ිභි', 'ීභි', 'ීහි'] },
-        gen: { sg: ['ිනො', 'ිස්ස'], pl: ['ිනං', 'ීනං'] },
-        loc: { sg: ['ිම්හි', 'ිස්මිං'], pl: ['ිසු', 'ීසු'] },
+        instr: { sg: ['ිනා'], pl: ['ීභි', 'ීහි'] },
+        dat: { sg: ['ිනො', 'ිස්ස'], pl: ['ීනං'] },
+        abl: { sg: ['ිනා', 'ිම්හා', 'ිස්මා'], pl: ['ීභි', 'ීහි'] },
+        gen: { sg: ['ිනො', 'ිස්ස'], pl: ['ීනං'] },
+        loc: { sg: ['ිම්හි', 'ිස්මිං'], pl: ['ීසු'] },
         voc: { sg: ['ි', 'ෙ'], pl: ['යො', 'ී'] },
     },
     i_fem: {
         nom: { sg: ['ි'], pl: ['ියො', 'ී'] },
         acc: { sg: ['ිං'], pl: ['ියො', 'ී'] },
-        instr: { sg: ['ියා'], pl: ['ිභි', 'ීහි'] },
+        instr: { sg: ['ියා'], pl: ['ීභි', 'ීහි'] },
         dat: { sg: ['ියා'], pl: ['ීනං'] },
-        abl: { sg: ['ියා', 'ිතො'], pl: ['ිභි', 'ීහි'] },
+        abl: { sg: ['ියා'], pl: ['ීභි', 'ීහි'] },
         gen: { sg: ['ියා'], pl: ['ීනං'] },
-        loc: { sg: ['ියා', 'ියං'], pl: ['ිසු', 'ීසු'] },
+        loc: { sg: ['ියා', 'ියං'], pl: ['ීසු'] },
         voc: { sg: ['ි'], pl: ['ියො', 'ී'] },
     },
     uu_masc: {
         nom: { sg: ['ූ'], pl: ['ූ', 'ුනො'] },
         acc: { sg: ['ුං'], pl: ['ූ', 'ුනො'] },
-        instr: { sg: ['ුනා'], pl: ['ූහි'] },
+        instr: { sg: ['ුනා'], pl: ['ූභි', 'ූහි'] },
         dat: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
-        abl: { sg: ['ුනා', 'ුතො'], pl: ['ූහි'] },
+        abl: { sg: ['ුනා'], pl: ['ූභි', 'ූහි'] },
         gen: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
         loc: { sg: ['ුම්හි', 'ුස්මිං'], pl: ['ූසු'] },
         voc: { sg: ['ූ'], pl: ['ූ', 'ුනො'] },
@@ -2101,19 +2117,29 @@ const DECLENSION_SUFFIXES = {
     u_nt: {
         nom: { sg: ['ු', 'ුං'], pl: ['ූ', 'ූනි'] },
         acc: { sg: ['ුං'], pl: ['ූ', 'ූනි'] },
-        instr: { sg: ['ුනා'], pl: ['ූහි'] },
+        instr: { sg: ['ුනා'], pl: ['ූභි', 'ූහි'] },
         dat: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
-        abl: { sg: ['ුම්හා', 'ුනා', 'ුස්මා', 'ුතො'], pl: ['ූහි'] },
+        abl: { sg: ['ුනා', 'ුම්හා', 'ුස්මා'], pl: ['ූභි', 'ූහි'] },
         gen: { sg: ['ුනො', 'ුස්ස'], pl: ['ූනං'] },
-        loc: { sg: ['ුම්හි', 'ුස්මිං'], pl: ['ුසු'] },
+        loc: { sg: ['ුම්හි', 'ුස්මිං'], pl: ['ූසු'] },
         voc: { sg: ['ු'], pl: ['ූ'] },
+    },
+    u_fem: {
+        nom: { sg: ['ු'], pl: ['ූ', 'ුයො'] },
+        acc: { sg: ['ුං'], pl: ['ූ', 'ුයො'] },
+        instr: { sg: ['ුයා'], pl: ['ූභි', 'ූහි'] },
+        dat: { sg: ['ුයා'], pl: ['ූනං'] },
+        abl: { sg: ['ුයා'], pl: ['ූභි', 'ූහි'] },
+        gen: { sg: ['ුයා'], pl: ['ූනං'] },
+        loc: { sg: ['ුයං', 'ුයා'], pl: ['ූසු'] },
+        voc: { sg: ['ු'], pl: ['ූ', 'ුයො'] },
     },
     uu_fem: {
         nom: { sg: ['ූ'], pl: ['ූ', 'ුයො'] },
         acc: { sg: ['ුං'], pl: ['ූ', 'ුයො'] },
-        instr: { sg: ['ුයා'], pl: ['ූහි'] },
+        instr: { sg: ['ුයා'], pl: ['ූභි', 'ූහි'] },
         dat: { sg: ['ුයා'], pl: ['ූනං'] },
-        abl: { sg: ['ුයා'], pl: ['ූහි'] },
+        abl: { sg: ['ුයා'], pl: ['ූභි', 'ූහි'] },
         gen: { sg: ['ුයා'], pl: ['ූනං'] },
         loc: { sg: ['ුයා', 'ුයං'], pl: ['ූසු'] },
         voc: { sg: ['ු'], pl: ['ූ', 'ුයො'] },
@@ -2130,6 +2156,7 @@ function detectDeclensionClass(headwordSi, gender, attestedRows) {
     if (last === VOWEL_SIGN_U) {
         if (gender === 'masc') return { stem: headwordSi.slice(0, -1), cls: 'u_masc' };
         if (gender === 'nt') return { stem: headwordSi.slice(0, -1), cls: 'u_nt' };
+        if (gender === 'fem') return { stem: headwordSi.slice(0, -1), cls: 'u_fem' };
         return null;
     }
     if (last === VOWEL_SIGN_II) {
@@ -2248,10 +2275,6 @@ function generateVerbForms(base, cls, tenseCode, person, number, reflx) {
     return suffixes.map(suf => base + suf);
 }
 
-function uniqueForms(rows) {
-    return Array.from(new Set(rows.map(r => r.inflected))).join('<br>');
-}
-
 function formsCellHtml(forms, generated) {
     if (!forms.length) return '—';
     const unique = Array.from(new Set(forms));
@@ -2260,10 +2283,10 @@ function formsCellHtml(forms, generated) {
 }
 
 const POS_LABEL_MAP = {
-    noun: 'නාම පදය', adj: 'විශේෂණය', pp: 'අතීත කෘදන්තය', prp: 'වර්තමාන කෘදන්තය',
+    pron: 'සර්වනාමය', noun: 'නාම පදය', adj: 'විශේෂණය', pp: 'අතීත කෘදන්තය', prp: 'වර්තමාන කෘදන්තය',
     ptp: 'කෘත්‍ය කෘදන්තය', card: 'මූලික සංඛ්‍යාව', ordin: 'පූරණ සංඛ්‍යාව', interr: 'ප්‍රශ්නාර්ථ',
 };
-const NOMINAL_POS_ORDER = ['noun', 'pp', 'prp', 'ptp', 'card', 'ordin', 'interr'];
+const NOMINAL_POS_ORDER = ['pron', 'noun', 'pp', 'prp', 'ptp', 'card', 'ordin', 'interr'];
 
 const OBLIQUE_CASES = new Set(['instr', 'dat', 'abl', 'gen', 'loc']);
 function dropNomDuplicates(forms, number, nomSgForms, nomPlForms, gender) {
@@ -2333,15 +2356,261 @@ function completeHiBhiPair(forms, declClass, caseCode, number) {
     return { forms: out, addedGenerated };
 }
 
+// වගුවල නොපෙන්වන රූප:
+//   • අ-කාරාන්ත පුල්ලිංග / නපුංසකලිංග තතියා ඒක වචන "බුද්ධා" (පඤ්චමී "බුද්ධා" නිවැරදියි — එය පෙන්වයි)
+//   • පඤ්චමී "-තො" (බුද්ධතො, අග්ගිතො — තො-පච්චයාන්ත)
+// මනසා, පිතරා, රඤ්ඤා, අත්තනා, ගච්ඡතා වැනි රූප රැඳේ.
+// දත්තවල මෙම රූප තබා ඇති නිසා "බුද්ධතො" සෙවූ විට බුද්ධ වෙත යොමු කිරීම දිගටම ක්‍රියා කරයි.
+function aStemOf(dataHeadword) {
+    const w = stripZwj(dataHeadword);
+    if (/[\u0d9a-\u0dc6]$/.test(w)) return w;                          // බුද්ධ
+    if (/\u0dc3\u0dca$/.test(w)) return w.slice(0, -2);               // මනස් -> මන
+    if (/\u0db1\u0dca\u0dad\u0dca$/.test(w)) return w.slice(0, -1);   // අරහන්ත් -> අරහන්ත
+    return null;
+}
+
+function isHiddenAaRow(r) {
+    if (r.category === 'fem' || r.subcase !== 'instr') return false;
+    const stem = aStemOf(r.headword);
+    return !!stem && stripZwj(r.inflected) === stem + VOWEL_SIGN_AA;
+}
+
+// සර්වනාම දත්තවල වැරදි පේළි
+function isWrongPronounRow(r) {
+    if (r.pos !== 'pron') return false;
+    const stem = stripZwj(r.headword), f = stripZwj(r.inflected), c = r.subcase;
+    // ඉත්ථීලිංග: තතියා "යිස්සා" (චතුත්ථී/ඡට්ඨී රූපයකි), ඡට්ඨී බහු "යානං" (යාසං, යාසානං)
+    if (r.category === 'fem') return (c === 'instr' && f === stem + 'ිස්සා') ||
+        ((c === 'gen' || c === 'dat') && r.number === 'pl' && f === stem + 'ානං');
+    if (stem !== 'අමු') return false;
+    return (c === 'abl' && (f === 'අස්මා' || f === 'උස්මා')) || (r.category === 'nt' && c === 'acc' && f === 'අමයො');
+}
+
+function isHiddenNominalRow(r) {
+    if (isHiddenAaRow(r) || isWrongPronounRow(r)) return true;
+    if (r.subcase === 'abl' && /\u0DAD\u0DDC$/.test(r.inflected)) return true;
+    // අට්ඨමතො චතුත්ථී ලෙස ඇති වැරදි පේළි
+    const stem = r.category !== 'fem' && OBLIQUE_CASES.has(r.subcase) ? aStemOf(r.headword) : null;
+    return !!stem && stripZwj(r.inflected) === stem + '\u0DAD\u0DDC';
+}
+
+// අ-කාරාන්ත පඤ්චමී ඒක වචන: "-ා, -ම්හා, -ස්මා" අතරින් අඩු ඒවා එකතු කරයි
+// (එකක්වත් නැත්නම් — බ්‍රහ්මුනා වැනි — වෙනස් නොකරයි)
+function completeAblSg(forms, declClass) {
+    if (!declClass || (declClass.cls !== 'a_masc' && declClass.cls !== 'a_nt')) return { forms, addedGenerated: false };
+    const all = DECLENSION_SUFFIXES[declClass.cls].abl.sg.map(suf => declClass.stem + suf);
+    const missing = all.filter(f => !forms.includes(f));
+    if (!missing.length || missing.length === all.length) return { forms, addedGenerated: false };
+    return { forms: forms.concat(missing), addedGenerated: true };
+}
+
+// සාමාන්‍ය රූප මුලින් (පොත්වල දැක්වෙන අනුපිළිවෙළට), අනෙක් රූප ඊට පසුව
+function orderForms(forms, declClass, caseCode, number) {
+    const table = declClass && DECLENSION_SUFFIXES[declClass.cls][caseCode];
+    if (!table) return forms;
+    const std = table[number].map(suf => declClass.stem + suf).filter(f => forms.includes(f));
+    return std.concat(forms.filter(f => !std.includes(f)));
+}
+
+// ================================================================
+// විශේෂ වර නැගීම් — පොල්වත්තේ බුද්ධදත්ත හිමි, පාලිභාෂාවතරණය අනුව
+// (පිතු/භාතු, සත්ථු/නත්තු, මාතු/ධීතු, අත්ත, රාජ, මනොගණය, ත, එත, ඉම, අහං)
+// පොතේ රූප මුලින් පෙන්වා, දත්තවල ඇති වෙනත් නිවැරදි රූප ඊට පසුව එක් කරයි.
+// drop: දත්තවල ඇති නමුත් නොපෙන්විය යුතු රූප ('*' = සියලු විභක්ති)
+// ================================================================
+function samePlural(o) { return Object.assign({ gen: o.dat, abl: { sg: o.instr.sg, pl: o.instr.pl } }, o); }
+
+const SPECIAL_PARADIGMS = {
+    ar_masc: samePlural({
+        nom: { sg: ['ා'], pl: ['රො'] },
+        acc: { sg: ['රං'], pl: ['රෙ', 'රො'] },
+        instr: { sg: ['රා'], pl: ['රෙභි', 'රෙහි', 'ුභි', 'ුහි'] },
+        dat: { sg: ['ු', 'ුනො', 'ුස්ස'], pl: ['රානං', 'ානං', 'ූනං'] },
+        loc: { sg: ['රි'], pl: ['රෙසු', 'ුසු'] },
+        voc: { sg: ['', 'ා'], pl: ['රො'] },
+        drop: { loc: ['ූ'], voc: ['ෙ'] },
+    }),
+    aar_masc: samePlural({
+        nom: { sg: ['ා'], pl: ['ාරො'] },
+        acc: { sg: ['ාරං'], pl: ['ාරෙ', 'ාරො'] },
+        instr: { sg: ['ාරා'], pl: ['ාරෙභි', 'ාරෙහි'] },
+        dat: { sg: ['ු', 'ුනො', 'ුස්ස'], pl: ['ාරානං', 'ානං', 'ූනං'] },
+        loc: { sg: ['රි'], pl: ['ාරෙසු', 'ූසු'] },
+        voc: { sg: ['', 'ා'], pl: ['ාරො'] },
+        drop: { voc: ['ෙ'] },
+    }),
+    ar_fem: samePlural({
+        nom: { sg: ['ා'], pl: ['රො'] },
+        acc: { sg: ['රං'], pl: ['රෙ', 'රො'] },
+        instr: { sg: ['රා', 'ුයා'], pl: ['රෙභි', 'රෙහි', 'ුභි', 'ුහි'] },
+        dat: { sg: ['ුයා', 'ු'], pl: ['රානං', 'ානං', 'ූනං'] },
+        loc: { sg: ['රි'], pl: ['රෙසු', 'ුසු'] },
+        voc: { sg: ['', 'ා'], pl: ['රො'] },
+        drop: { instr: ['ු'], voc: ['ෙ'], vocPl: ['ා'] },
+    }),
+    atta: samePlural({
+        nom: { sg: ['ා'], pl: ['ානො'] },
+        acc: { sg: ['ානං', 'ං'], pl: ['ානො'] },
+        instr: { sg: ['ෙන', 'නා'], pl: ['නෙභි', 'නෙහි'] },
+        abl: { sg: ['නා'], pl: ['නෙභි', 'නෙහි'] },
+        dat: { sg: ['නො'], pl: ['ානං'] },
+        loc: { sg: ['නි'], pl: ['නෙසු'] },
+        voc: { sg: ['', 'ා'], pl: ['ානො'] },
+    }),
+    raja: samePlural({                                   // කඳ: "රාජ" ට පෙර කොටස
+        nom: { sg: ['රාජා'], pl: ['රාජානො'] },
+        acc: { sg: ['රාජානං', 'රාජං'], pl: ['රාජානො'] },
+        instr: { sg: ['රඤ්ඤා', 'රාජෙන'], pl: ['රාජූභි', 'රාජූහි', 'රාජෙභි', 'රාජෙහි'] },
+        abl: { sg: ['රඤ්ඤා', 'රාජම්හා', 'රාජස්මා'], pl: ['රාජූභි', 'රාජූහි', 'රාජෙභි', 'රාජෙහි'] },
+        dat: { sg: ['රඤ්ඤො', 'රාජිනො'], pl: ['රඤ්ඤං', 'රාජූනං', 'රාජානං'] },
+        loc: { sg: ['රඤ්ඤෙ', 'රාජිනි', 'රාජම්හි', 'රාජස්මිං'], pl: ['රාජූසු', 'රාජෙසු'] },
+        voc: { sg: ['රාජ', 'රාජා'], pl: ['රාජානො'] },
+        drop: { nom: ['රාජො'], acc: ['රාජෙ'], instr: ['රාජුභි'], abl: ['රාජුභි', 'රාජා'] },
+    }),
+    mano_masc: samePlural({
+        nom: { sg: ['ො'], pl: ['ා'] },
+        acc: { sg: ['ං'], pl: ['ෙ'] },
+        instr: { sg: ['සා', 'ෙන'], pl: ['ෙභි', 'ෙහි'] },
+        abl: { sg: ['සා', 'ම්හා', 'ස්මා'], pl: ['ෙභි', 'ෙහි'] },
+        dat: { sg: ['සො', 'ස්ස'], pl: ['ානං'] },
+        loc: { sg: ['සි', 'ෙ', 'ම්හි', 'ස්මිං'], pl: ['ෙසු'] },
+        voc: { sg: ['', 'ා'], pl: ['ා'] },
+        drop: { nom: ['ානි'], acc: ['ානි'], voc: ['ානි'], abl: ['ා'] },
+    }),
+    ta_masc: samePlural({
+        nom: { sg: ['සො', 'ස'], pl: ['තෙ'] },
+        acc: { sg: ['තං'], pl: ['තෙ'] },
+        instr: { sg: ['තෙන'], pl: ['තෙභි', 'තෙහි'] },
+        abl: { sg: ['තම්හා', 'තස්මා'], pl: ['තෙභි', 'තෙහි'] },
+        dat: { sg: ['තස්ස'], pl: ['තෙසං', 'තෙසානං'] },
+        loc: { sg: ['තම්හි', 'තස්මිං'], pl: ['තෙසු'] },
+        drop: { '*': ['සෙ'] },
+    }),
+    ta_fem: samePlural({
+        nom: { sg: ['සා'], pl: ['තා', 'තායො'] },
+        acc: { sg: ['තං'], pl: ['තා', 'තායො'] },
+        instr: { sg: ['තාය'], pl: ['තාභි', 'තාහි'] },
+        dat: { sg: ['තස්සා', 'තාය'], pl: ['තාසං', 'තාසානං'] },
+        loc: { sg: ['තස්සං', 'තායං'], pl: ['තාසු'] },
+        drop: { '*': ['තසානං'] },
+    }),
+    ima_masc: samePlural({
+        nom: { sg: ['අයං'], pl: ['ඉමෙ'] },
+        acc: { sg: ['ඉමං'], pl: ['ඉමෙ'] },
+        instr: { sg: ['ඉමිනා', 'අනෙන'], pl: ['ඉමෙභි', 'ඉමෙහි', 'එභි', 'එහි'] },
+        abl: { sg: ['ඉමම්හා', 'ඉමස්මා', 'අස්මා'], pl: ['ඉමෙභි', 'ඉමෙහි', 'එභි', 'එහි'] },
+        dat: { sg: ['ඉමස්ස', 'අස්ස'], pl: ['ඉමෙසං', 'ඉමෙසානං', 'එසං', 'එසානං'] },
+        loc: { sg: ['ඉමම්හි', 'ඉමස්මිං', 'අස්මිං'], pl: ['ඉමෙසු', 'එසු'] },
+    }),
+    ima_fem: samePlural({
+        nom: { sg: ['අයං'], pl: ['ඉමා', 'ඉමායො'] },
+        acc: { sg: ['ඉමං'], pl: ['ඉමා', 'ඉමායො'] },
+        instr: { sg: ['ඉමාය'], pl: ['ඉමාභි', 'ඉමාහි'] },
+        dat: { sg: ['ඉමිස්සා', 'ඉමාය', 'අස්සා', 'අස්සාය'], pl: ['ඉමාසං', 'ඉමාසානං'] },
+        loc: { sg: ['ඉමිස්සං', 'ඉමායං', 'අස්සං'], pl: ['ඉමාසු'] },
+    }),
+    amha: samePlural({
+        nom: { sg: ['අහං'], pl: ['මයං', 'අම්හෙ'] },
+        acc: { sg: ['මං', 'මමං'], pl: ['අම්හාකං', 'අම්හෙ'] },
+        instr: { sg: ['මයා', 'මෙ'], pl: ['අම්හෙභි', 'අම්හෙහි', 'නො'] },
+        abl: { sg: ['මයා'], pl: ['අම්හෙභි', 'අම්හෙහි'] },
+        dat: { sg: ['මම', 'මය්හං', 'මමං', 'මෙ'], pl: ['අම්හං', 'අම්හාකං', 'නො'] },
+        loc: { sg: ['මයි'], pl: ['අම්හෙසු'] },
+        drop: { '*': ['මය්හ', 'මමතො', 'මාමං', 'අස්මා'], acc: ['මෙ'], dat: ['අම්හෙ'] },
+    }),
+};
+// නපුංසකලිංග: පඨමා, දුතියා, ආලපන පමණක් වෙනස්; සෙස්ස පුල්ලිංගයේ මෙනි
+SPECIAL_PARADIGMS.mano_nt = Object.assign({}, SPECIAL_PARADIGMS.mano_masc, {
+    nom: { sg: ['ං'], pl: ['ා', 'ානි'] }, acc: { sg: ['ං'], pl: ['ෙ', 'ානි'] }, voc: { sg: ['', 'ා'], pl: ['ානි'] },
+    drop: { abl: ['ා'] },
+});
+SPECIAL_PARADIGMS.ta_nt = Object.assign({}, SPECIAL_PARADIGMS.ta_masc, {
+    nom: { sg: ['තං'], pl: ['තෙ', 'තානි'] }, acc: { sg: ['තං'], pl: ['තෙ', 'තානි'] },
+    drop: { '*': ['සෙ', 'තාසං'] },
+});
+SPECIAL_PARADIGMS.ima_nt = Object.assign({}, SPECIAL_PARADIGMS.ima_masc, {
+    nom: { sg: ['ඉදං', 'ඉමං'], pl: ['ඉමෙ', 'ඉමානි'] }, acc: { sg: ['ඉදං', 'ඉමං'], pl: ['ඉමෙ', 'ඉමානි'] },
+});
+
+// පදය අයත් විශේෂ වර නැගීම -> { stem, table } හෝ null
+function detectSpecialParadigm(rows, pos, gender) {
+    if (!rows.length) return null;
+    const hw = stripZwj(rows[0].headword);
+    const has = (c, n, f) => rows.some(r => r.subcase === c && r.number === n && stripZwj(r.inflected) === f);
+    const make = (stem, cls) => ({ stem, table: SPECIAL_PARADIGMS[cls] });
+
+    if (pos === 'pron') {
+        if (hw === '\u0DAD') return make('', 'ta_' + gender);
+        if (hw === '\u0D91\u0DAD') return make('\u0D91', 'ta_' + gender);
+        if (hw === 'ඉම') return make('', 'ima_' + gender);
+        return null;
+    }
+    if (pos !== 'noun') return null;
+    if (/[\u0DAD\u0DAE]\u0DD4$/.test(hw)) {
+        const base = hw.slice(0, -1);
+        if (!has('nom', 'sg', base + VOWEL_SIGN_AA)) return null;
+        if (gender === 'fem') return make(base, 'ar_fem');
+        if (gender !== 'masc') return null;
+        if (has('nom', 'pl', base + '\u0DBB\u0DDC') || (/(භාතු|පිතු|ජාමාතු)$/.test(hw) && hw !== 'සුපිතු')) return make(base, 'ar_masc');
+        if (has('nom', 'pl', base + '\u0DCF\u0DBB\u0DDC')) return make(base, 'aar_masc');
+        // බහු වචන දත්ත නැති කත්තු-ආදී පද (ගුණවන්තු වැනි -න්තු පද නොවේ)
+        return !has('nom', 'sg', hw) && !/\u0DB1\u0DCA\u0DAD\u0DD4$/.test(hw) ? make(base, 'aar_masc') : null;
+    }
+    if (gender === 'masc' && /ත්ත$/.test(hw) && has('instr', 'sg', hw + '\u0DB1\u0DCF')) return make(hw, 'atta');
+    if (gender === 'masc' && /රාජ$/.test(hw) && has('nom', 'sg', hw + VOWEL_SIGN_AA)) return make(hw.slice(0, -3), 'raja');
+    if (gender === 'masc' && /\u0dc3\u0dca$/.test(hw) && has('nom', 'sg', hw.slice(0, -2) + '\u0DDC')) return make(hw.slice(0, -2), 'mano_masc');
+    return null;
+}
+
+function specialForms(sp, caseCode, number, dataForms) {
+    const std = ((sp.table[caseCode] || {})[number] || []).map(suf => sp.stem + suf);
+    const d = sp.table.drop || {};
+    const drop = new Set([].concat(d['*'] || [], d[caseCode] || [], (number === 'pl' && d[caseCode + 'Pl']) || []).map(suf => sp.stem + suf));
+    let extra = dataForms.map(f => stripZwj(f)).filter(f => !std.includes(f) && !drop.has(f));
+    if (sp.stem === '\u0D91') extra = extra.filter(f => !f.startsWith('\u0D91\u0DB1') || (caseCode === 'acc' && f === 'එනං'));
+    return std.concat(extra);
+}
+
+// හල් අකුරෙන් අවසන් රූප (එතද්) ඉවත් කර, "-හි" ට සමාන "-භි" රූපය එක් කරයි
+function tidyForms(forms, caseCode, number) {
+    const out = [];
+    forms.filter(f => !/\u0dca$/.test(f)).forEach(f => {
+        if (number === 'pl' && (caseCode === 'instr' || caseCode === 'abl') && /\u0dc4\u0dd2$/.test(f)) {
+            const bhi = f.slice(0, -2) + '\u0DB7\u0DD2';
+            if (!forms.includes(bhi)) out.push(bhi);
+        }
+        out.push(f);
+    });
+    return out;
+}
+
 function buildInflectionTablesHTML(rows, headwordSi) {
     if (!rows || rows.length === 0) {
         return '<div class="inflection-empty">මෙම වචනයට වර නැගීම් දත්ත හමු නොවීය.</div>';
     }
 
+    // දත්තවල රූප ZWJ රහිතයි; ශීර්ෂයේ ZWJ ඇත්නම් (බ්‍රාහ්මණ) එම අක්ෂර වින්‍යාසයම රූපවලටද යොදයි —
+    // නැත්නම් එකම රූපය දෙවරක් (ZWJ සහිතව හා රහිතව) පෙන්වයි
+    const zwjEnd = headwordSi ? headwordSi.lastIndexOf('\u200d') + 2 : 0;
+    if (zwjEnd > 1) {
+        const shown = headwordSi.slice(0, zwjEnd), plain = stripZwj(shown);
+        rows = rows.map(r => r.inflected.startsWith(plain)
+            ? Object.assign({}, r, { inflected: shown + r.inflected.slice(plain.length) }) : r);
+    }
+
     let html = '';
     let usedGeneratedForms = false;
 
-    const nominalRows = rows.filter(r => NOMINAL_POS_ORDER.includes(r.pos));
+    // මනොගණයේ පද (මනස, තමස…): පුල්ලිංග පේළිවලට අමතරව නපුංසකලිංග වගුවක් ද
+    const manoRow = rows.find(r => /\u0dc3\u0dca$/.test(r.headword) && MANO_STEMS.has(r.headword.slice(0, -2)));
+    const manoStem = manoRow ? manoRow.headword.slice(0, -2) : null;
+    if (manoStem) rows = rows.filter(r => r.pos !== 'noun' || r.category !== 'nt')
+        .concat({ inflected: manoStem + '\u0D82', pos: 'noun', category: 'nt', subcase: 'nom', number: 'sg', headword: manoRow.headword });
+
+    const isAlias = !!INFL_HEAD_ALIASES[stripZwj(headwordSi)];
+    const hasInterr = rows.some(r => r.pos === 'interr');      // ක: සර්වනාම හා ප්‍රශ්නාර්ථ පේළි එකමයි
+    const nominalRows = rows.filter(r => NOMINAL_POS_ORDER.includes(r.pos) && INFL_GENDER_ORDER.includes(r.category) &&
+        !(hasInterr && (r.pos === 'pron' || (isAlias && r.pos === 'noun'))));
     const posPresent = NOMINAL_POS_ORDER.filter(p => nominalRows.some(r => r.pos === p));
     const showPosHeader = posPresent.length > 1;
 
@@ -2351,13 +2620,28 @@ function buildInflectionTablesHTML(rows, headwordSi) {
             html += `<div class="inflection-pos-title">${POS_LABEL_MAP[pos] || pos}</div>`;
         }
         INFL_GENDER_ORDER.filter(g => posRows.some(r => r.category === g)).forEach(g => {
-            const genderRows = posRows.filter(r => r.category === g);
-            const declClass = detectDeclensionClass(headwordSi, g, genderRows);
+            // පේළි තෝරා හැරීම මෙහිදී — එවිට "-තො" රූපය පමණක් දත්තවල ඇති පදවලටද සම්පූර්ණ වගුව ලැබේ
+            const genderRows = posRows.filter(r => r.category === g && !isHiddenNominalRow(r));
+            const special = (manoStem && pos === 'noun' && g !== 'fem')
+                ? { stem: manoStem, table: SPECIAL_PARADIGMS[g === 'nt' ? 'mano_nt' : 'mano_masc'] }
+                : detectSpecialParadigm(genderRows, pos, g);
+            // හල් අකුරෙන් අවසන් කඳ: චන්දිමස් -> චන්දිම, ගුණවන්ත් -> ගුණවන්ත (ගුණවන්තෙභි; ගුණවන්තූභි නොවේ)
+            const sRow = g === 'fem' ? null : genderRows.find(r => /(\u0dc3|\u0db1\u0dca\u0dad)\u0dca$/.test(r.headword));
+            // වෙනත් මූල වචනයකට යොමු වන ශීර්ෂ (කිං -> ක): කඳ ගන්නේ දත්තවල මූල වචනයෙනි
+            const sHead = sRow ? aStemOf(sRow.headword) : (isAlias && genderRows.length ? genderRows[0].headword : null);
+            const declClass = pos === 'pron' ? null : detectDeclensionClass(sHead || headwordSi, g, genderRows);
             const nomSgForms = genderRows.filter(r => r.subcase === 'nom' && r.number === 'sg').map(r => r.inflected);
             const nomPlForms = genderRows.filter(r => r.subcase === 'nom' && r.number === 'pl').map(r => r.inflected);
 
             const caseRows = INFL_CASE_ORDER
                 .map(c => {
+                    if (special) {
+                        const pick = n => {
+                            const f = specialForms(special, c, n, genderRows.filter(r => r.subcase === c && r.number === n).map(r => r.inflected));
+                            return pos === 'pron' ? tidyForms(f, c, n) : f;
+                        };
+                        return { code: c, sgForms: pick('sg'), plForms: pick('pl'), sgGenerated: false, plGenerated: false };
+                    }
                     let sgForms = genderRows.filter(r => r.subcase === c && r.number === 'sg').map(r => r.inflected);
                     let plForms = genderRows.filter(r => r.subcase === c && r.number === 'pl').map(r => r.inflected);
                     let sgGenerated = false, plGenerated = false;
@@ -2380,10 +2664,16 @@ function buildInflectionTablesHTML(rows, headwordSi) {
                     if (c === 'nom') {
                         plForms = dropAaseNomPl(plForms);
                     }
+                    // පුල්ලිංග මනොගණාදී පදවල නපුංසක "-ානි"
+                    if (g === 'masc' && sRow) plForms = plForms.filter(f => stripZwj(f) !== sHead + '\u0DCF\u0DB1\u0DD2');
 
+                    if (c === 'voc' && pos === 'interr') return { code: c, sgForms: [], plForms: [] };
                     if (!sgForms.length && declClass) {
                         const gen = generateRegularForms(declClass.stem, declClass.cls, c, 'sg');
                         if (gen.length) { sgForms = gen; sgGenerated = true; usedGeneratedForms = true; }
+                    } else if (c === 'abl' && declClass) {
+                        const completed = (pos === 'card' || pos === 'interr' ? { addedGenerated: false } : completeAblSg(sgForms, declClass));
+                        if (completed.addedGenerated) { sgForms = completed.forms; sgGenerated = true; usedGeneratedForms = true; }
                     }
                     if (!plForms.length && declClass) {
                         const gen = generateRegularForms(declClass.stem, declClass.cls, c, 'pl');
@@ -2392,6 +2682,21 @@ function buildInflectionTablesHTML(rows, headwordSi) {
                         const completed = completeHiBhiPair(plForms, declClass, c, 'pl');
                         if (completed.addedGenerated) { plForms = completed.forms; plGenerated = true; usedGeneratedForms = true; }
                     }
+                    // උ-කාරාන්ත දුතියා ඒක වචන "ගරුනං" (චතුත්ථී/ඡට්ඨී බහු වචන රූපයකි)
+                    if (c === 'acc' && declClass && /^u/.test(declClass.cls)) sgForms = sgForms.filter(f => f !== declClass.stem + '\u0DD4\u0DB1\u0D82');
+                    // අවසාන ං නැති "-ාන" -> "-ානං"
+                    if ((c === 'dat' || c === 'gen') && declClass) plForms = Array.from(new Set(plForms.map(f => f === declClass.stem + '\u0DCF\u0DB1' ? f + '\u0D82' : f)));
+                    if (pos === 'pron') {
+                        sgForms = tidyForms(sgForms, c, 'sg');
+                        if (genderRows.length && genderRows[0].headword === 'අමු') {
+                            if (c === 'nom' && g !== 'nt') sgForms = ['අසු'].concat(sgForms.filter(f => f !== 'අසු'));
+                            if (c === 'acc' && g === 'nt') sgForms = ['අදුං'].concat(sgForms.filter(f => f !== 'අදුං'));
+                            if (c === 'nom' && g === 'nt') plForms = ['අමූ', 'අමූනි'].concat(plForms.filter(f => f !== 'අමූ' && f !== 'අමූනි'));
+                        }
+                    }
+                    plForms = tidyForms(plForms, c, 'pl');       // හත්ථීහි -> හත්ථීභි, හත්ථීහි
+                    sgForms = orderForms(sgForms, declClass, c, 'sg');
+                    plForms = orderForms(plForms, declClass, c, 'pl');
                     return { code: c, sgForms, plForms, sgGenerated, plGenerated };
                 })
                 .filter(r => r.sgForms.length || r.plForms.length);
@@ -2409,12 +2714,13 @@ function buildInflectionTablesHTML(rows, headwordSi) {
 
     INFL_PRON_PERSON_ORDER.filter(p => rows.some(r => r.category === p && INFL_CASE_ORDER.includes(r.subcase))).forEach(p => {
         const personRows = rows.filter(r => r.category === p && INFL_CASE_ORDER.includes(r.subcase));
+        const amha = p === '1st' ? { stem: '', table: SPECIAL_PARADIGMS.amha } : null;
+        const pick = (c, n) => {
+            const f = personRows.filter(r => r.subcase === c && r.number === n).map(r => r.inflected);
+            return tidyForms(amha ? specialForms(amha, c, n, f) : f, c, n);
+        };
         const caseRows = INFL_CASE_ORDER
-            .map(c => ({
-                code: c,
-                sg: personRows.filter(r => r.subcase === c && r.number === 'sg'),
-                pl: personRows.filter(r => r.subcase === c && r.number === 'pl'),
-            }))
+            .map(c => ({ code: c, sg: pick(c, 'sg'), pl: pick(c, 'pl') }))
             .filter(r => r.sg.length || r.pl.length);
         if (!caseRows.length) return;
 
@@ -2422,7 +2728,7 @@ function buildInflectionTablesHTML(rows, headwordSi) {
         html += '<div class="inflection-table-wrapper"><table class="inflection-table">';
         html += `<tr><th class="inflection-corner"></th><th>${INFL_NUMBER_LABELS.sg}</th><th>${INFL_NUMBER_LABELS.pl}</th></tr>`;
         caseRows.forEach(r => {
-            html += `<tr><th>${INFL_CASE_LABELS[r.code]}</th><td>${r.sg.length ? uniqueForms(r.sg) : '—'}</td><td>${r.pl.length ? uniqueForms(r.pl) : '—'}</td></tr>`;
+            html += `<tr><th>${INFL_CASE_LABELS[r.code]}</th><td>${formsCellHtml(r.sg, false)}</td><td>${formsCellHtml(r.pl, false)}</td></tr>`;
         });
         html += '</table></div>';
     });
