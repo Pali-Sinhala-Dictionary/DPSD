@@ -2,7 +2,7 @@
 
 | ගොනුව | කාර්යය |
 |---|---|
-| `identity.json` | Partner Center → **Product identity** හි අගයන් (`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`) සහ වෙන් කළ නම. **දැනට ඇත්තේ තාවකාලික අගයන්ය** |
+| `identity.json` | Partner Center → **Product identity** හි අගයන් (`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`) සහ වෙන් කළ නම. |
 | `AppxManifest.template.xml` | MSIX manifest |
 | `Assets/` | Windows icons (Start, taskbar, tiles) → `make-icons.py` මගින් `icon-512x512.png` වෙතින් සාදයි |
 | `store/app-tile-icon-300x300.png` | Store listing → 1:1 App tile icon |
