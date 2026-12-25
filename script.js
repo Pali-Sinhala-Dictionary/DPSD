@@ -4592,7 +4592,8 @@ function checkForAppUpdate() {
 
 function checkForGithubUpdate(platform) {
     fetchJsonWithTimeout('app-build.json', 4000)
-        .then(local => fetchJsonWithTimeout(APP_VERSION_URL + '?t=' + Date.now(), 8000).then(remote => [local, remote]))
+        .then(local => (local && local.store) ? [local, null]   // Microsoft Store (MSIX): යාවත්කාලීන කරන්නේ Store එකයි
+            : fetchJsonWithTimeout(APP_VERSION_URL + '?t=' + Date.now(), 8000).then(remote => [local, remote]))
         .then(([local, remote]) => {
             // desktop: app-build.json හි platform (windows / mac). පරණ Windows build වල එය 'windows'.
             if (platform === 'desktop') platform = local && local.platform === 'mac' ? 'mac' : 'windows';

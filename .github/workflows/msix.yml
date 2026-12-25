@@ -1,0 +1,125 @@
+# =====================================================================
+#  Pali-Sinhala Explanatory Dictionary (PSED) — Microsoft Store සඳහා MSIX package එක
+#  ධාවනය:  GitHub → Actions → "MSIX (Microsoft Store)" → Run workflow
+#  • version හිස්ව තැබුවොත් app-version.json හි වත්මන් Windows අනුවාදය. Store එකට යවන සෑම අලුත් package එකකටම වැඩි අංකයක් දෙන්න.
+#  • පළමුව desktop-app/msix/identity.json හි අගයන් Partner Center → Product identity හි ඇති ලෙසම යොදන්න.
+#  ප්‍රතිඵලය ("Artifacts"):
+#    • psed-msix-store — Partner Center → Packages වෙත upload කරන .msix (අත්සන් කරන්නේ Store එකයි)
+#    • psed-msix-test  — ඔබේ පරිගණකයේ පරීක්ෂාවට පමණි (තාවකාලික සහතිකය .cer සමඟ)
+#  මෙය GitHub Release එකක් සාදන්නේ නැත; app-version.json වෙනස් කරන්නේද නැත.
+# =====================================================================
+name: MSIX (Microsoft Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (උදා: 1.0.12) — හිස් නම් app-version.json හි වත්මන් අනුවාදය'
+        required: false
+        default: ''
+  push:
+    branches: [claude/serene-hamilton-9b9e2d]   # සංවර්ධනය සඳහා පමණි
+    paths: ['desktop-app/**', '.github/workflows/msix.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # C:\bc වෙත clone කරයි (windows.yml බලන්න)
+      - name: Checkout
+        shell: bash
+        working-directory: C:\
+        run: |
+          git init -q /c/bc && cd /c/bc
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: C:/bc/desktop-app/src-tauri
+
+      - name: Build app (.exe)
+        shell: bash
+        working-directory: C:/bc/desktop-app
+        env:
+          IN_VERSION: ${{ inputs.version }}
+          APP_STORE: '1'
+        run: |
+          export APP_VERSION="${IN_VERSION:-$(node -p "require('../app-version.json').windows.version")}"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          npm install --no-audit --no-fund
+          npm run prepare-www
+          npm run set-version
+          npx tauri build --no-bundle
+
+      - name: Pack MSIX
+        shell: pwsh
+        working-directory: C:/bc/desktop-app
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          $bin = $sdk.DirectoryName; "BIN=$bin" >> $env:GITHUB_ENV
+          node msix/build-layout.mjs C:\layout
+          # resources.pri: Windows තිරයේ scale / තේමාවට ගැළපෙන අයිකනය තෝරන්නේ මෙයින්. <packaging> ඉවත් කළ විට සියල්ල එකම .pri එකකි
+          & "$bin\makepri.exe" createconfig /cf C:\priconfig.xml /dq si-LK /pv 10.0.0 /o
+          [xml]$x = Get-Content C:\priconfig.xml
+          $n = $x.SelectSingleNode('//packaging'); if ($n) { [void]$n.ParentNode.RemoveChild($n) }
+          $x.Save('C:\priconfig.xml')
+          & "$bin\makepri.exe" new /pr C:\layout /cf C:\priconfig.xml /mn C:\layout\AppxManifest.xml /of C:\layout\resources.pri /o
+          $exe = @(Get-ChildItem src-tauri\target\release\*.exe)
+          if ($exe.Count -ne 1) { throw "expected one exe, found: $($exe.Name -join ', ')" }
+          Copy-Item $exe[0].FullName C:\layout\PSED.exe
+          New-Item -ItemType Directory -Force C:\out\store, C:\out\test | Out-Null
+          & "$bin\makeappx.exe" pack /d C:\layout /p "C:\out\store\PSED_$($env:APP_VERSION).0_x64.msix" /o
+
+      # අත්සන් කළ පිටපතක් ඇත්තටම install කර විවෘත කර බලයි
+      - name: Sign test copy, install and launch
+        shell: powershell
+        working-directory: C:/bc/desktop-app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $id = Get-Content msix\identity.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.publisher -KeyUsage DigitalSignature -FriendlyName 'PSED MSIX test' -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-Certificate -Cert $cert -FilePath C:\out\test\PSED-test.cer | Out-Null
+          Import-Certificate -FilePath C:\out\test\PSED-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $msix = "C:\out\test\PSED_$($env:APP_VERSION).0_x64_test.msix"
+          Copy-Item C:\out\store\*.msix $msix
+          & "$env:BIN\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+          if ($LASTEXITCODE) { throw 'signtool failed' }
+          Add-AppxPackage -Path $msix
+          $pkg = Get-AppxPackage -Name $id.identityName
+          if (-not $pkg) { throw 'package not installed' }
+          $pkg | Format-List PackageFullName, Status, InstallLocation
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!PSED"
+          Start-Sleep 20
+          $p = Get-Process PSED -ErrorAction SilentlyContinue
+          if (-not $p) { throw 'app did not stay open' }
+          "Running: $($p.Path)  window: $($p.MainWindowTitle)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          try { [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save('C:\out\test\installed-app.png') } catch { "screenshot skipped: $_" }
+          $p | Stop-Process
+          Remove-AppxPackage $pkg.PackageFullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psed-msix-store
+          path: C:/out/store/*.msix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psed-msix-test
+          path: C:/out/test/*

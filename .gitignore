@@ -5,3 +5,4 @@ desktop-app/node_modules/
 desktop-app/www/
 desktop-app/src-tauri/target/
 desktop-app/src-tauri/gen/
+desktop-app/msix/store/screenshots/
