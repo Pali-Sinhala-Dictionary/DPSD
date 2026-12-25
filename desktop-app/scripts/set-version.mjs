@@ -23,3 +23,10 @@ const www = resolve(here, '..', 'www');
 if (!existsSync(www)) { console.error('www not found — run `npm run prepare-www` first'); process.exit(1); }
 writeFileSync(resolve(www, 'app-build.json'), JSON.stringify({ platform: PLATFORM, version: v, ...(STORE && { store: true }) }) + '\n');
 console.log('app-build.json written:', PLATFORM, STORE ? '(store)' : '');
+if (STORE) {
+  // <html data-store>: Store අනුවාදයේ බාගත කිරීමේ සබැඳි සඟවයි (styles.css)
+  const index = resolve(www, 'index.html'), html = readFileSync(index, 'utf8');
+  if (!/<html[ >]/.test(html)) { console.error('index.html: <html> not found'); process.exit(1); }
+  if (!/<html[^>]* data-store/.test(html)) writeFileSync(index, html.replace(/<html(?=[ >])/, '<html data-store'));
+  console.log('index.html: data-store');
+}

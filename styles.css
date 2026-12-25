@@ -4234,3 +4234,9 @@ html.app-build body.dark-theme::before {
         linear-gradient(135deg, #090a10, #101426 50%, #1a0f29);
     transform: translateZ(0);
 }
+
+/* Microsoft Store (MSIX) අනුවාදය පමණි (set-version.mjs → <html data-store>): "බාගත කරන්න" පිටුව සඟවයි */
+html[data-store] #nav-download,
+html[data-store] #tab-download {
+    display: none !important;
+}

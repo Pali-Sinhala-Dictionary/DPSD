@@ -42,6 +42,7 @@ const shoot = async (s) => {
   await ctx.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
   await ctx.addInitScript((dark) => {
     window.__TAURI__ = { core: { invoke: async () => null } };   // පරිගණක ඇප් එක ලෙස (www/data භාවිත වේ)
+    new MutationObserver((m, o) => { const h = document.documentElement; if (h) { h.setAttribute('data-store', ''); o.disconnect(); } }).observe(document, { childList: true });   // Store අනුවාදයේ පෙනුම
     localStorage.setItem('splashSeen', '1'); localStorage.setItem('theme', dark ? 'dark' : 'light');
   }, !!s.dark);
   const p = await ctx.newPage();
